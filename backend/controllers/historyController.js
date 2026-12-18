@@ -16,10 +16,20 @@ const getAllHistory = async (req, res) => {
                 sr.time_quantum,
                 sr.average_waiting_time,
                 sr.average_turnaround_time,
+
+                (
+                    SELECT COUNT(*)
+                    FROM scheduling_results sr2
+                    WHERE sr2.run_id = sr.run_id
+                ) AS process_count,
+
                 sr.created_at
+
             FROM scheduling_runs sr
+
             JOIN process_sets ps
                 ON sr.process_set_id = ps.process_set_id
+
             ORDER BY sr.created_at DESC
         `);
 
