@@ -1,5 +1,6 @@
 //server.js
 
+const path = require("path");
 const pool = require("./config/db");
 
 // 1. Import Express
@@ -24,15 +25,16 @@ const PORT = 5000;
 
 // 4. Middleware
 app.use(express.json());
+app.use(express.static(path.join(__dirname, "../frontend")));
 app.use("/api/processes", processRoutes);
 app.use("/api/process-sets", processSetRoutes);
 app.use("/api/history", historyRoutes);
 app.use("/api/scheduling", schedulingRoutes);
 
-// 5. Create a test route
-app.get("/", (req, res) => {
-    res.send("Smart Process Scheduler Backend is running!");
-});
+// // 5. Create a test route
+// app.get("/", (req, res) => {
+//     res.send("Smart Process Scheduler Backend is running!");
+// });
 
 //Health check api endpoint
 app.get("/api/health", (req, res) => {
