@@ -1,10 +1,13 @@
-//controllers/schedulingController.js
-
 
 const pool = require("../config/db");
 
+// Import all four scheduling algorithms
+const fcfs = require("../scheduling-algos/fcfs");
+const sjf = require("../scheduling-algos/sjf");
+const priorityScheduling = require("../scheduling-algos/priority");
+const roundRobin = require("../scheduling-algos/roundRobin");
+
 // POST /api/scheduling/run
-// Save one scheduling run and its process-wise results
 const saveSchedulingRun = async (req, res) => {
     let connection;
 
@@ -12,14 +15,14 @@ const saveSchedulingRun = async (req, res) => {
         const {
             process_set_id,
             algorithm,
-            time_quantum,
-            average_waiting_time,
-            average_turnaround_time,
-            results
+            time_quantum
         } = req.body;
 
         // 1. Validate process set ID
-        if (!Number.isInteger(process_set_id) || process_set_id <= 0) {
+        if (
+            !Number.isInteger(process_set_id) ||
+            process_set_id <= 0
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Valid process_set_id is required."
@@ -43,80 +46,38 @@ const saveSchedulingRun = async (req, res) => {
 
         // 3. Validate time quantum
         if (algorithm === "ROUND_ROBIN") {
-            if (!Number.isInteger(time_quantum) || time_quantum <= 0) {
+            if (
+                !Number.isInteger(time_quantum) ||
+                time_quantum <= 0
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Round Robin requires a positive time quantum."
                 });
             }
-        } else if (time_quantum !== null) {
+        } else if (
+            time_quantum !== undefined &&
+            time_quantum !== null
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Time quantum must be null for this algorithm."
             });
         }
 
-        // 4. Validate average metrics
-        if (
-            typeof average_waiting_time !== "number" ||
-            !Number.isFinite(average_waiting_time) ||
-            average_waiting_time < 0 ||
-            typeof average_turnaround_time !== "number" ||
-            !Number.isFinite(average_turnaround_time) ||
-            average_turnaround_time < 0
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Valid average waiting and turnaround times are required."
-            });
-        }
+        const quantum =
+            algorithm === "ROUND_ROBIN" ? time_quantum : null;
 
-        // 5. Validate results array
-        if (!Array.isArray(results) || results.length === 0) {
-            return res.status(400).json({
-                success: false,
-                message: "At least one process result is required."
-            });
-        }
-
-        const processIds = new Set();
-
-        for (const item of results) {
-            if (
-                !Number.isInteger(item.process_id) ||
-                item.process_id <= 0 ||
-                !Number.isInteger(item.completion_time) ||
-                item.completion_time < 0 ||
-                !Number.isInteger(item.turnaround_time) ||
-                item.turnaround_time < 0 ||
-                !Number.isInteger(item.waiting_time) ||
-                item.waiting_time < 0
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid process result data."
-                });
-            }
-
-            if (processIds.has(item.process_id)) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Duplicate process IDs are not allowed."
-                });
-            }
-
-            processIds.add(item.process_id);
-        }
-
-        // 6. Get a database connection
+        // 4. Get database connection
         connection = await pool.getConnection();
 
-        // Start transaction
         await connection.beginTransaction();
 
-        // 7. Check whether the process set exists
+        // 5. Check whether process set exists
         const [sets] = await connection.query(
-            "SELECT process_set_id FROM process_sets WHERE process_set_id = ?",
+            `SELECT process_set_id
+             FROM process_sets
+             WHERE process_set_id = ?`,
             [process_set_id]
         );
 
@@ -129,30 +90,76 @@ const saveSchedulingRun = async (req, res) => {
             });
         }
 
-        // 8. Check that submitted processes belong to this process set
+        // 6. Fetch processes from database
         const [processRows] = await connection.query(
-            "SELECT process_id FROM processes WHERE process_set_id = ?",
+            `SELECT
+                process_id,
+                process_name,
+                arrival_time,
+                burst_time,
+                priority
+             FROM processes
+             WHERE process_set_id = ?
+             ORDER BY process_id ASC`,
             [process_set_id]
         );
 
-        const savedProcessIds = processRows.map(
-            (process) => process.process_id
-        );
-
-        const submittedProcessIds = [...processIds];
-
-        const allProcessesMatch =
-            savedProcessIds.length === submittedProcessIds.length &&
-            savedProcessIds.every((id) => processIds.has(id));
-
-        if (!allProcessesMatch) {
+        if (processRows.length === 0) {
             await connection.rollback();
 
             return res.status(400).json({
                 success: false,
-                message: "Results must contain every process from the selected process set."
+                message: "No processes found in this process set."
             });
         }
+
+        if (processRows.length > 20) {
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: "Maximum 20 processes are allowed."
+            });
+        }
+
+        // 7. Convert database fields into algorithm input
+        const processes = processRows.map(process => ({
+        pid: String(process.process_id),
+        at: process.arrival_time,
+        bt: process.burst_time,
+        priority: process.priority
+        }));
+
+        // 8. Execute selected scheduling algorithm
+        let schedulingResult;
+
+        switch (algorithm) {
+            case "FCFS":
+                schedulingResult = fcfs(processes);
+                break;
+
+            case "SJF":
+                schedulingResult = sjf(processes);
+                break;
+
+            case "PRIORITY":
+                schedulingResult = priorityScheduling(processes);
+                break;
+
+            case "ROUND_ROBIN":
+                schedulingResult = roundRobin(
+                    processes,
+                    quantum
+                );
+                break;
+        }
+
+        const {
+            results,
+            gantt,
+            avgWT,
+            avgTAT
+        } = schedulingResult;
 
         // 9. Insert scheduling run
         const [runResult] = await connection.query(
@@ -168,15 +175,15 @@ const saveSchedulingRun = async (req, res) => {
             [
                 process_set_id,
                 algorithm,
-                time_quantum,
-                average_waiting_time,
-                average_turnaround_time
+                quantum,
+                avgWT,
+                avgTAT
             ]
         );
 
         const runId = runResult.insertId;
 
-        // 10. Insert individual process results
+        // 10. Insert process-wise results
         for (const item of results) {
             await connection.query(
                 `INSERT INTO scheduling_results
@@ -190,46 +197,82 @@ const saveSchedulingRun = async (req, res) => {
                 VALUES (?, ?, ?, ?, ?)`,
                 [
                     runId,
-                    item.process_id,
-                    item.completion_time,
-                    item.turnaround_time,
-                    item.waiting_time
+                    Number(item.pid),
+                    item.ct,
+                    item.tat,
+                    item.wt
                 ]
             );
         }
 
-        // 11. Save all changes together
+        // 11. Commit database transaction
         await connection.commit();
 
-        res.status(201).json({
+        // 12. Prepare results for frontend
+        const processMap = new Map(
+            processRows.map(p => [String(p.process_id), p])
+        );
+
+        const formattedResults = results.map(item => {
+            const process = processMap.get(item.pid);
+
+            return {
+                process_id: item.pid,
+                process_name: process.process_name,
+                arrival_time: item.at,
+                burst_time: item.bt,
+                priority: process.priority,
+                completion_time: item.ct,
+                turnaround_time: item.tat,
+                waiting_time: item.wt
+            };
+        });
+
+        // Add process names to Gantt segments
+        const formattedGantt = gantt.map(segment => ({
+            ...segment,
+            process_name:
+                segment.pid === null
+                    ? "Idle"
+                    : processMap.get(segment.pid)?.process_name
+        }));
+
+        // 13. Send response to frontend
+        return res.status(201).json({
             success: true,
-            message: "Scheduling run saved successfully!",
+            message: "Scheduling completed and saved successfully!",
+
             data: {
                 run_id: runId,
                 process_set_id,
                 algorithm,
-                time_quantum,
-                average_waiting_time,
-                average_turnaround_time,
-                results_count: results.length
+                time_quantum: quantum,
+
+                average_waiting_time: avgWT,
+                average_turnaround_time: avgTAT,
+
+                results: formattedResults,
+                gantt: formattedGantt
             }
         });
 
     } catch (error) {
-        // Undo database changes if something fails
         if (connection) {
             await connection.rollback();
         }
 
-        console.error("Save scheduling run error:", error.message);
+        console.error(
+            "Scheduling error:",
+            error.message
+        );
 
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
-            message: "Failed to save scheduling run."
+            message: "Scheduling failed.",
+            error: error.message
         });
 
     } finally {
-        // Return connection to the pool
         if (connection) {
             connection.release();
         }
