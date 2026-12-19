@@ -104,18 +104,21 @@
 
                     <div class="form-grid">
 
+                        
                         <div class="form-group">
                             <label for="pid">Process ID</label>
-                            <input
-                                type="text"
+                        <input
+                             type="text"
                                 id="pid"
-                                name="process-id"
-                                placeholder="Example: P1"
-                                autocomplete="off"
-                                autocapitalize="off"
-                                required
-                            >
+                            name="process-id"
+                            placeholder="Example: P1"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            required
+                        >
+                        <small id="pid-error" class="field-error" role="alert"></small>
                         </div>
+
 
                         <div class="form-group">
                             <label for="at">Arrival Time</label>
@@ -296,38 +299,78 @@
 
 
         <!-- Comparison Page -->
-        <section id="comparison" class="page-section">
+        
+    <section id="comparison" class="page-section">
 
-            <div class="welcome-section">
-                <h2>Algorithm Comparison</h2>
-                <p>Compare the performance of different scheduling algorithms.</p>
+        <div class="welcome-section">
+            <h2>Algorithm Comparison</h2>
+            <p>Compare the performance of all CPU scheduling algorithms.</p>
+        </div>
+
+        <div class="content-card">
+
+            <h2>Compare All Algorithms</h2>
+
+            <p>
+                Run all four scheduling algorithms on the same process set
+                and identify the most efficient algorithm.
+            </p>
+            <div class="form-group">
+        <label for="comparison-quantum">
+         Round Robin Time Quantum
+        </label>
+
+        <input
+            type="number"
+            id="comparison-quantum"
+            value="2"
+            min="1"
+            step="1"
+            required
+    >
+    </div>
+
+            <button type="button" class="primary-btn" id="compare-algorithms-btn">
+                Compare All Algorithms
+            </button>
+
+            <p id="comparison-status" role="status" aria-live="polite"></p>
+
+            <h2>Comparison Table</h2>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Algorithm</th>
+                            <th>Average Waiting Time</th>
+                            <th>Average Turnaround Time</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="comparison-list">
+                        <tr>
+                            <td colspan="3">
+                                Click Compare All Algorithms to view results.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
 
-            <div class="content-card">
-
-                <h2>Comparison Table</h2>
-
-                <div class="table-container">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Algorithm</th>
-                                <th>Average Waiting Time</th>
-                                <th>Average Turnaround Time</th>
-                            </tr>
-                        </thead>
-
-                        <tbody id="comparison-list">
-                            <tr>
-                                <td colspan="3">Comparison data will appear here after scheduling.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+            <div class="recommendation-box">
+                <h2>Best Algorithm</h2>
+                <p id="comparison-recommendation">
+                    Recommendation will appear here.
+                </p>
+            </div>
 
             </div>
 
-        </section>
+        </div>
+
+    </section>
+
 
 
         <!-- History Page -->
