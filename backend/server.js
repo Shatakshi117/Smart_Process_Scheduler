@@ -2,6 +2,7 @@
 
 const path = require("path");
 const pool = require("./config/db");
+const cors = require("cors");
 
 // 1. Import Express
 const express = require("express");
@@ -24,6 +25,11 @@ const app = express();
 const PORT = 5000;
 
 // 4. Middleware
+app.use(cors({
+    origin: "http://127.0.0.1:5500"
+}));
+
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "../frontend")));
 app.use("/api/processes", processRoutes);

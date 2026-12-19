@@ -5,7 +5,7 @@
 // 1. API CONFIGURATION
 // ==========================================
 
-const API_BASE_URL = "/api";
+const API_BASE_URL = "http://localhost:5000/api";
 
 // The currently selected process set in this browser session.
 let activeProcessSetId = localStorage.getItem("activeProcessSetId");
@@ -195,6 +195,24 @@ const statusMessage = document.getElementById("status-message");
 let processes = [];
 
 
+
+const pidInput = document.getElementById("pid");
+const pidError = document.getElementById("pid-error");
+
+function showPidError(message) {
+    pidError.textContent = message;
+    pidInput.setAttribute("aria-invalid", "true");
+    pidInput.focus();
+}
+
+function clearPidError() {
+    pidError.textContent = "";
+    pidInput.removeAttribute("aria-invalid");
+}
+
+pidInput.addEventListener("input", clearPidError);
+
+
 // ==========================================
 // 8. STATUS MESSAGE
 // ==========================================
@@ -381,14 +399,10 @@ processForm.addEventListener("submit", async function (event) {
             return process.process_name.toLowerCase() === pid.toLowerCase();
 
         });
-
         if (alreadyExists) {
-
-            showStatus("Error: This Process ID already exists. Please enter a unique Process ID.");
-            document.getElementById("pid").focus();
-            return;
-
-        }
+        showPidError("This Process ID already exists. Please enter a unique Process ID.");
+        return;
+    }
 
         // Create a process set if this is the first process.
         const processSetId = await getActiveProcessSet();
