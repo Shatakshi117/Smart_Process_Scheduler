@@ -1,5 +1,3 @@
-//controllers/historyController.js
-
 
 const pool = require("../config/db");
 
@@ -129,20 +127,25 @@ const getHistoryResults = async (req, res) => {
             });
         }
 
+        // LEFT JOIN keeps history even if the original process is deleted
         const [rows] = await pool.query(
             `SELECT
                 sr.result_id,
                 sr.run_id,
-                p.process_id,
-                p.process_name,
+                sr.process_id,
+                COALESCE(
+                    sr.process_name,
+                    p.process_name,
+                    'Deleted Process'
+                ) AS process_name,
                 sr.completion_time,
                 sr.turnaround_time,
                 sr.waiting_time
              FROM scheduling_results sr
-             JOIN processes p
+             LEFT JOIN processes p
                 ON sr.process_id = p.process_id
              WHERE sr.run_id = ?
-             ORDER BY p.process_id ASC`,
+             ORDER BY sr.result_id ASC`,
             [runId]
         );
 

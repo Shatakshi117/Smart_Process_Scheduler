@@ -184,20 +184,28 @@ const saveSchedulingRun = async (req, res) => {
         const runId = runResult.insertId;
 
         // 10. Insert process-wise results
+       
+        // 10. Insert process-wise results
         for (const item of results) {
+            const process = processRows.find(
+                p => String(p.process_id) === String(item.pid)
+            );
+
             await connection.query(
                 `INSERT INTO scheduling_results
                 (
                     run_id,
                     process_id,
+                    process_name,
                     completion_time,
                     turnaround_time,
                     waiting_time
                 )
-                VALUES (?, ?, ?, ?, ?)`,
+                VALUES (?, ?, ?, ?, ?, ?)`,
                 [
                     runId,
                     Number(item.pid),
+                    process.process_name,
                     item.ct,
                     item.tat,
                     item.wt
