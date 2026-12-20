@@ -617,3 +617,57 @@ footer {
     border-color: #e53935;
 }
 
+
+/* Edit and Delete Buttons */
+
+.edit-btn,
+.delete-btn {
+    display: inline-block;
+    padding: 10px 16px;
+    min-width: 78px;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    margin: 3px;
+}
+
+/* Edit Button */
+.edit-btn {
+    background-color: #c00000;
+}
+
+.edit-btn:hover {
+    background-color: #900000;
+}
+
+/* Delete Button */
+.delete-btn {
+    background-color: #c00000;
+}
+
+.delete-btn:hover {
+    background-color: #900000;
+}
+
+/* Cancel Edit Button */
+#cancel-edit-btn {
+    display: inline-block;
+    background-color: #c00000;
+    color: white;
+    padding: 10px 16px;
+    min-width: 78px;
+    border: none;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    margin: 3px;
+}
+
+#cancel-edit-btn:hover {
+    background-color: #900000;
+}
+

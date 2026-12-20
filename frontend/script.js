@@ -1,4 +1,3 @@
-
 //script.js
 
 // ==========================================
@@ -137,6 +136,8 @@ document.getElementById("start-btn").addEventListener("click", function () {
 
 const algorithmSelect = document.getElementById("algorithm");
 
+let editingProcessId = null;
+
 const priorityField = document.getElementById("priority-field");
 
 const timeQuantum = document.getElementById("time-quantum");
@@ -153,18 +154,14 @@ function updateFields() {
     priorityInput.required = false;
     quantumInput.required = false;
 
-    if (algorithmSelect.value === "priority") {
-
+    if (algorithmSelect.value === "priority" || editingProcessId !== null) {
         priorityField.style.display = "flex";
         priorityInput.required = true;
-
     }
 
     if (algorithmSelect.value === "round-robin") {
-
         timeQuantum.style.display = "flex";
         quantumInput.required = true;
-
     }
 
 }
@@ -194,20 +191,58 @@ const statusMessage = document.getElementById("status-message");
 
 let processes = [];
 
-
-
 const pidInput = document.getElementById("pid");
 const pidError = document.getElementById("pid-error");
+const addProcessButton = document.getElementById("add-process-btn");
+
+// Create the Cancel Edit button dynamically.
+const cancelEditButton = document.createElement("button");
+cancelEditButton.type = "button";
+cancelEditButton.textContent = "Cancel Edit";
+cancelEditButton.style.display = "none";
+cancelEditButton.id = "cancel-edit-btn";
+
+addProcessButton.insertAdjacentElement("afterend", cancelEditButton);
+
+function resetEditMode() {
+
+    editingProcessId = null;
+
+    clearProcessForm();
+    clearPidError();
+
+    addProcessButton.textContent = "Add Process";
+
+    cancelEditButton.style.display = "none";
+
+    updateFields();
+
+}
+
+cancelEditButton.addEventListener("click", function () {
+
+    resetEditMode();
+
+    showStatus("Edit cancelled.");
+
+});
 
 function showPidError(message) {
+
     pidError.textContent = message;
+
     pidInput.setAttribute("aria-invalid", "true");
+
     pidInput.focus();
+
 }
 
 function clearPidError() {
+
     pidError.textContent = "";
+
     pidInput.removeAttribute("aria-invalid");
+
 }
 
 pidInput.addEventListener("input", clearPidError);
@@ -233,6 +268,7 @@ function clearProcessForm() {
     document.getElementById("pid").value = "";
     document.getElementById("at").value = "";
     document.getElementById("bt").value = "";
+
     priorityInput.value = "";
 
     // Do not reset the selected algorithm or time quantum.
@@ -311,6 +347,7 @@ async function loadProcesses() {
     if (!activeProcessSetId) {
 
         processes = [];
+
         displayProcesses();
 
         return;
@@ -329,7 +366,7 @@ async function loadProcesses() {
 
 
 // ==========================================
-// 13. ADD PROCESS
+// 13. ADD OR UPDATE PROCESS
 // ==========================================
 
 processForm.addEventListener("submit", async function (event) {
@@ -338,57 +375,46 @@ processForm.addEventListener("submit", async function (event) {
 
     try {
 
-        if (!algorithmSelect.value) {
-
-            showStatus("Please select a scheduling algorithm first.");
-
-            algorithmSelect.focus();
-            return;
-
-        }
-
         const pid = document.getElementById("pid").value.trim();
 
         const at = Number(document.getElementById("at").value);
 
         const bt = Number(document.getElementById("bt").value);
 
-        // Backend requires a positive integer priority.
-        // Use 1 when Priority Scheduling is not selected.
-        let priority = 1;
-
-        if (algorithmSelect.value === "priority") {
-            priority = Number(priorityInput.value);
-        }
+        const priority = Number(priorityInput.value || 1);
 
         // Validate process name.
         if (!pid) {
 
-            showStatus("Please enter a Process ID.");
+            showPidError("Please enter a Process ID.");
+
             return;
 
         }
 
-        // Arrival time must be a non-negative integer.
+        // Arrival time validation.
         if (!Number.isInteger(at) || at < 0) {
 
             showStatus("Arrival time must be a non-negative integer.");
+
             return;
 
         }
 
-        // Burst time must be a positive integer.
+        // Burst time validation.
         if (!Number.isInteger(bt) || bt < 1) {
 
             showStatus("Burst time must be a positive integer.");
+
             return;
 
         }
 
-        // Priority must be a positive integer.
+        // Priority validation.
         if (!Number.isInteger(priority) || priority < 1) {
 
             showStatus("Priority must be a positive integer.");
+
             return;
 
         }
@@ -396,44 +422,78 @@ processForm.addEventListener("submit", async function (event) {
         // Check duplicate process names.
         const alreadyExists = processes.some(function (process) {
 
-            return process.process_name.toLowerCase() === pid.toLowerCase();
+            return process.process_name.toLowerCase() === pid.toLowerCase()
+                && String(process.process_id) !== String(editingProcessId);
 
         });
+
         if (alreadyExists) {
-        showPidError("This Process ID already exists. Please enter a unique Process ID.");
-        return;
-    }
 
-        // Create a process set if this is the first process.
-        const processSetId = await getActiveProcessSet();
+            showPidError(
+                "This Process ID already exists. Please enter a unique Process ID."
+            );
 
-        // Send process data to the backend.
-        await apiRequest("/processes", {
+            return;
 
-            method: "POST",
+        }
 
-            body: JSON.stringify({
+        const processData = {
 
-                process_set_id: Number(processSetId),
+            process_name: pid,
 
-                process_name: pid,
+            arrival_time: at,
 
-                arrival_time: at,
+            burst_time: bt,
 
-                burst_time: bt,
+            priority: priority
 
-                priority: priority
+        };
 
-            })
+        // UPDATE EXISTING PROCESS.
+        if (editingProcessId !== null) {
 
-        });
+            await apiRequest(`/processes/${editingProcessId}`, {
 
-        // Retrieve the updated list from MySQL.
-        await loadProcesses();
+                method: "PUT",
 
-        clearProcessForm();
+                body: JSON.stringify(processData)
 
-        showStatus("Process added and saved successfully.");
+            });
+
+            await loadProcesses();
+
+            resetEditMode();
+
+            showStatus("Process updated successfully.");
+
+        } else {
+
+            // ADD NEW PROCESS.
+            const processSetId = await getActiveProcessSet();
+
+            await apiRequest("/processes", {
+
+                method: "POST",
+
+                body: JSON.stringify({
+
+                    process_set_id: Number(processSetId),
+
+                    ...processData
+
+                })
+
+            });
+
+            await loadProcesses();
+
+            clearProcessForm();
+
+            clearPidError();
+
+            showStatus("Process added and saved successfully.");
+
+        }
 
     } catch (error) {
 
@@ -488,13 +548,25 @@ function displayProcesses() {
 
         const priorityCell = document.createElement("td");
 
-        priorityCell.textContent =
-            algorithmSelect.value === "priority"
-                ? process.priority
-                : "-";
+        priorityCell.textContent = process.priority ?? 1;
 
         const actionCell = document.createElement("td");
 
+        // Edit button.
+        const editButton = document.createElement("button");
+
+        editButton.textContent = "Edit";
+
+        editButton.className = "edit-btn";
+
+        editButton.type = "button";
+
+        editButton.setAttribute(
+            "data-process-id",
+            process.process_id
+        );
+
+        // Delete button.
         const deleteButton = document.createElement("button");
 
         deleteButton.textContent = "Delete";
@@ -507,6 +579,8 @@ function displayProcesses() {
             "data-process-id",
             process.process_id
         );
+
+        actionCell.appendChild(editButton);
 
         actionCell.appendChild(deleteButton);
 
@@ -524,41 +598,98 @@ function displayProcesses() {
 
 
 // ==========================================
-// 15. DELETE PROCESS
+// 15. EDIT AND DELETE PROCESS
 // ==========================================
 
 processList.addEventListener("click", async function (event) {
 
-    if (!event.target.classList.contains("delete-btn")) {
+    const clickedButton = event.target.closest("button");
+
+    if (!clickedButton) {
+
         return;
+
     }
 
-    const processId = event.target.getAttribute("data-process-id");
+    const processId = clickedButton.getAttribute("data-process-id");
 
-    try {
+    // EDIT PROCESS.
+    if (clickedButton.classList.contains("edit-btn")) {
 
-        await apiRequest(`/processes/${processId}`, {
-            method: "DELETE"
+        const selectedProcess = processes.find(function (process) {
+
+            return String(process.process_id) === String(processId);
+
         });
 
-        await loadProcesses();
+        if (!selectedProcess) {
 
-        showStatus("Process deleted successfully.");
+            showStatus("Process not found.");
 
-    } catch (error) {
+            return;
 
-        // For example, backend may reject deletion
-        // if this process is already used in saved history.
-        showStatus(error.message);
+        }
+
+        editingProcessId = selectedProcess.process_id;
+
+        pidInput.value = selectedProcess.process_name;
+
+        document.getElementById("at").value =
+            selectedProcess.arrival_time;
+
+        document.getElementById("bt").value =
+            selectedProcess.burst_time;
+
+        priorityInput.value = selectedProcess.priority ?? 1;
+
+        addProcessButton.textContent = "Update Process";
+
+        cancelEditButton.style.display = "inline-block";
+
+        updateFields();
+
+        clearPidError();
+
+        showStatus(
+            "Editing process. Make changes and click Update Process."
+        );
+
+        pidInput.focus();
+
+        return;
+
+    }
+
+    // DELETE PROCESS.
+    if (clickedButton.classList.contains("delete-btn")) {
+
+        try {
+
+            if (String(editingProcessId) === String(processId)) {
+
+                resetEditMode();
+
+            }
+
+            await apiRequest(`/processes/${processId}`, {
+
+                method: "DELETE"
+
+            });
+
+            await loadProcesses();
+
+            showStatus("Process deleted successfully.");
+
+        } catch (error) {
+
+            showStatus(error.message);
+
+        }
 
     }
 
 });
-
-
-// ==========================================
-// 16. RUN SCHEDULING
-// ==========================================
 
 
 // ==========================================
@@ -570,39 +701,60 @@ document.getElementById("run-scheduling-btn").addEventListener(
     async function () {
 
         if (!algorithmSelect.value) {
+
             showStatus("Please select a scheduling algorithm first.");
+
             algorithmSelect.focus();
+
             return;
+
         }
 
         if (processes.length === 0) {
+
             showStatus("Please add processes first.");
+
             return;
+
         }
 
         if (!activeProcessSetId) {
+
             showStatus("No active process set found.");
+
             return;
+
         }
 
         let quantum = null;
 
         if (algorithmSelect.value === "round-robin") {
+
             quantum = Number(quantumInput.value);
 
             if (!Number.isInteger(quantum) || quantum <= 0) {
+
                 showStatus("Please enter a valid time quantum.");
+
                 quantumInput.focus();
+
                 return;
+
             }
+
         }
 
-        // Convert frontend algorithm value to backend format
+        // Convert frontend algorithm value to backend format.
         const algorithmMap = {
+
             "fcfs": "FCFS",
+
             "sjf": "SJF",
+
             "priority": "PRIORITY",
+
             "round-robin": "ROUND_ROBIN"
+
         };
 
         const selectedAlgorithm = algorithmMap[algorithmSelect.value];
@@ -610,24 +762,30 @@ document.getElementById("run-scheduling-btn").addEventListener(
         const button = document.getElementById("run-scheduling-btn");
 
         button.disabled = true;
+
         button.textContent = "Calculating...";
 
         try {
 
             showStatus("Running scheduling algorithm...");
 
-            // Send request to backend
             const data = await apiRequest("/scheduling/run", {
+
                 method: "POST",
 
                 body: JSON.stringify({
+
                     process_set_id: Number(activeProcessSetId),
+
                     algorithm: selectedAlgorithm,
+
                     time_quantum: quantum
+
                 })
+
             });
 
-            // Display process-wise results
+            // Display process-wise results.
             const resultsList = document.getElementById("results-list");
 
             resultsList.innerHTML = "";
@@ -637,18 +795,27 @@ document.getElementById("run-scheduling-btn").addEventListener(
                 const row = document.createElement("tr");
 
                 const values = [
+
                     process.process_name,
+
                     process.arrival_time,
+
                     process.burst_time,
+
                     process.completion_time,
+
                     process.turnaround_time,
+
                     process.waiting_time
+
                 ];
 
                 values.forEach(function (value) {
 
                     const cell = document.createElement("td");
+
                     cell.textContent = value;
+
                     row.appendChild(cell);
 
                 });
@@ -657,127 +824,136 @@ document.getElementById("run-scheduling-btn").addEventListener(
 
             });
 
-            // Display average performance
+            // Display average performance.
             document.getElementById("avg-waiting-time").textContent =
                 Number(data.average_waiting_time).toFixed(2);
 
             document.getElementById("avg-turnaround-time").textContent =
                 Number(data.average_turnaround_time).toFixed(2);
 
-            
-// Display proportional Gantt chart
-const ganttChart = document.getElementById("gantt-chart");
 
-ganttChart.innerHTML = "";
+            // Display proportional Gantt chart.
+            const ganttChart = document.getElementById("gantt-chart");
 
-const totalTime = Math.max(
-    ...data.gantt.map(segment => Number(segment.end)),
-    0
-);
+            ganttChart.innerHTML = "";
 
-if (totalTime > 0) {
+            const totalTime = Math.max(
+                ...data.gantt.map(segment => Number(segment.end)),
+                0
+            );
 
-    // Main timeline
-    const timeline = document.createElement("div");
-    timeline.className = "gantt-timeline";
+            if (totalTime > 0) {
 
-    // Process blocks
-    const track = document.createElement("div");
-    track.className = "gantt-track";
+                const timeline = document.createElement("div");
 
-    const colors = [
-        "#258b91",
-        "#347bc0",
-        "#d66a35",
-        "#6536a5",
-        "#299b69",
-        "#b34b80",
-        "#7772bd"
-    ];
+                timeline.className = "gantt-timeline";
 
-    data.gantt.forEach(function (segment, index) {
+                const track = document.createElement("div");
 
-        const duration = Number(segment.end) - Number(segment.start);
+                track.className = "gantt-track";
 
-        const block = document.createElement("div");
+                const colors = [
 
-        block.className = "gantt-block";
+                    "#258b91",
+                    "#347bc0",
+                    "#d66a35",
+                    "#6536a5",
+                    "#299b69",
+                    "#b34b80",
+                    "#7772bd"
 
-        block.style.flex = `${duration} 0 0%`;
+                ];
 
-        block.style.backgroundColor =
-            segment.process_name === "Idle"
-                ? "#999999"
-                : colors[index % colors.length];
+                data.gantt.forEach(function (segment, index) {
 
-        block.textContent = segment.process_name;
+                    const duration =
+                        Number(segment.end) - Number(segment.start);
 
-        block.title =
-            `${segment.process_name}: ${segment.start} - ${segment.end}`;
+                    const block = document.createElement("div");
 
-        track.appendChild(block);
+                    block.className = "gantt-block";
 
-    });
+                    block.style.flex = `${duration} 0 0%`;
 
-    // Timeline axis
-    const axis = document.createElement("div");
-    axis.className = "gantt-axis";
+                    block.style.backgroundColor =
+                        segment.process_name === "Idle"
+                            ? "#999999"
+                            : colors[index % colors.length];
 
-    data.gantt.forEach(function (segment, index) {
+                    block.textContent = segment.process_name;
 
-        const tick = document.createElement("span");
+                    block.title =
+                        `${segment.process_name}: ${segment.start} - ${segment.end}`;
 
-        tick.className = "gantt-tick";
+                    track.appendChild(block);
 
-        const position =
-            (Number(segment.start) / totalTime) * 100;
+                });
 
-        tick.style.left = `${position}%`;
-        tick.textContent = segment.start;
+                // Timeline axis.
+                const axis = document.createElement("div");
 
-        if (index === 0) {
-            tick.classList.add("first-tick");
-        }
+                axis.className = "gantt-axis";
 
-        axis.appendChild(tick);
+                data.gantt.forEach(function (segment, index) {
 
-    });
+                    const tick = document.createElement("span");
 
-    // Final completion time
-    const finalTick = document.createElement("span");
+                    tick.className = "gantt-tick";
 
-    finalTick.className = "gantt-tick last-tick";
-    finalTick.style.left = "100%";
-    finalTick.textContent = data.gantt[data.gantt.length - 1].end;
+                    const position =
+                        (Number(segment.start) / totalTime) * 100;
 
-    axis.appendChild(finalTick);
+                    tick.style.left = `${position}%`;
 
-    timeline.appendChild(track);
-    timeline.appendChild(axis);
+                    tick.textContent = segment.start;
 
-    ganttChart.appendChild(timeline);
+                    if (index === 0) {
 
-} else {
+                        tick.classList.add("first-tick");
 
-    ganttChart.textContent = "No Gantt chart data available.";
+                    }
 
-}
+                    axis.appendChild(tick);
 
+                });
 
-            // Display recommendation based on this run's waiting time
+                // Final completion time.
+                const finalTick = document.createElement("span");
+
+                finalTick.className = "gantt-tick last-tick";
+
+                finalTick.style.left = "100%";
+
+                finalTick.textContent =
+                    data.gantt[data.gantt.length - 1].end;
+
+                axis.appendChild(finalTick);
+
+                timeline.appendChild(track);
+
+                timeline.appendChild(axis);
+
+                ganttChart.appendChild(timeline);
+
+            } else {
+
+                ganttChart.textContent =
+                    "No Gantt chart data available.";
+
+            }
+
+            // Display recommendation based on this run's waiting time.
             document.getElementById("best-algorithm").textContent =
                 `${data.algorithm} completed successfully. ` +
                 `Average Waiting Time: ${Number(data.average_waiting_time).toFixed(2)}, ` +
                 `Average Turnaround Time: ${Number(data.average_turnaround_time).toFixed(2)}.`;
 
-            // Navigate to Results page
             showPage("results");
 
             showStatus(
                 `${data.algorithm} scheduling completed and saved successfully!`
             );
 
-            // Refresh saved scheduling history
             await loadHistory();
 
         } catch (error) {
@@ -787,6 +963,7 @@ if (totalTime > 0) {
         } finally {
 
             button.disabled = false;
+
             button.textContent = "Run Scheduling";
 
         }
@@ -803,17 +980,22 @@ const compareButton = document.getElementById("compare-algorithms-btn");
 
 compareButton.addEventListener("click", async function () {
 
-    // Check whether processes are available.
     if (processes.length === 0) {
+
         document.getElementById("comparison-status").textContent =
             "Please add processes before comparing algorithms.";
+
         return;
+
     }
 
     if (!activeProcessSetId) {
+
         document.getElementById("comparison-status").textContent =
             "No active process set found.";
+
         return;
+
     }
 
     // Get Round Robin quantum.
@@ -822,20 +1004,30 @@ compareButton.addEventListener("click", async function () {
     );
 
     if (!Number.isInteger(quantum) || quantum <= 0) {
+
         document.getElementById("comparison-status").textContent =
             "Please enter a valid positive time quantum.";
+
         document.getElementById("comparison-quantum").focus();
+
         return;
+
     }
 
     const algorithms = [
+
         { name: "FCFS", label: "First Come First Serve" },
+
         { name: "SJF", label: "Shortest Job First" },
+
         { name: "PRIORITY", label: "Priority Scheduling" },
+
         { name: "ROUND_ROBIN", label: "Round Robin" }
+
     ];
 
     compareButton.disabled = true;
+
     compareButton.textContent = "Comparing...";
 
     const comparisonStatus =
@@ -862,10 +1054,14 @@ compareButton.addEventListener("click", async function () {
                 method: "POST",
 
                 body: JSON.stringify({
+
                     process_set_id: Number(activeProcessSetId),
+
                     algorithm: algorithm.name,
+
                     time_quantum:
                         algorithm.name === "ROUND_ROBIN" ? quantum : null
+
                 })
 
             });
@@ -873,8 +1069,11 @@ compareButton.addEventListener("click", async function () {
             comparisonResults.push({
 
                 name: algorithm.name,
+
                 label: algorithm.label,
+
                 avgWT: Number(data.average_waiting_time),
+
                 avgTAT: Number(data.average_turnaround_time)
 
             });
@@ -886,7 +1085,6 @@ compareButton.addEventListener("click", async function () {
             ...comparisonResults.map(result => result.avgWT)
         );
 
-        // Keep algorithms with the lowest average waiting time.
         const waitingTimeWinners = comparisonResults.filter(
             result => Math.abs(result.avgWT - minimumWT) < 0.000001
         );
@@ -923,7 +1121,9 @@ compareButton.addEventListener("click", async function () {
             turnaroundCell.textContent = result.avgTAT.toFixed(2);
 
             row.appendChild(algorithmCell);
+
             row.appendChild(waitingCell);
+
             row.appendChild(turnaroundCell);
 
             comparisonList.appendChild(row);
@@ -954,7 +1154,6 @@ compareButton.addEventListener("click", async function () {
         comparisonStatus.textContent =
             "All four algorithms compared successfully!";
 
-        // Each comparison run is saved by the existing backend.
         await loadHistory();
 
     } catch (error) {
@@ -965,6 +1164,7 @@ compareButton.addEventListener("click", async function () {
     } finally {
 
         compareButton.disabled = false;
+
         compareButton.textContent = "Compare All Algorithms";
 
     }
@@ -1046,7 +1246,8 @@ async function loadHistory() {
 
         cell.colSpan = 5;
 
-        cell.textContent = `Unable to load history: ${error.message}`;
+        cell.textContent =
+            `Unable to load history: ${error.message}`;
 
         row.appendChild(cell);
 
