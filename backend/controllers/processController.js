@@ -1,4 +1,3 @@
-//controllers/processController.js
 
 const pool = require("../config/db");
 
@@ -61,7 +60,6 @@ const createProcess = async (req, res) => {
             });
         }
 
-        // Check whether the process set exists
         const [sets] = await pool.query(
             "SELECT process_set_id FROM process_sets WHERE process_set_id = ?",
             [process_set_id]
@@ -74,7 +72,6 @@ const createProcess = async (req, res) => {
             });
         }
 
-        // Insert process into database
         const [result] = await pool.query(
             `INSERT INTO processes
             (process_set_id, process_name, arrival_time, burst_time, priority)
@@ -189,7 +186,6 @@ const getProcessById = async (req, res) => {
 
 
 // PUT - Update a process
-
 const updateProcess = async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -210,7 +206,6 @@ const updateProcess = async (req, res) => {
             });
         }
 
-        // Check whether the process exists
         const [existing] = await pool.query(
             "SELECT process_id FROM processes WHERE process_id = ?",
             [id]
@@ -223,7 +218,6 @@ const updateProcess = async (req, res) => {
             });
         }
 
-        // Update process details
         await pool.query(
             `UPDATE processes
              SET process_name = ?, arrival_time = ?,
@@ -254,8 +248,8 @@ const updateProcess = async (req, res) => {
 };
 
 
-
 // DELETE - Delete a process
+// Saved scheduling history will be preserved by ON DELETE SET NULL
 const deleteProcess = async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -281,18 +275,11 @@ const deleteProcess = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            message: "Process deleted successfully!"
+            message: "Process deleted successfully! Saved scheduling history has been preserved."
         });
 
     } catch (error) {
         console.error("Delete process error:", error.message);
-
-        if (error.code === "ER_ROW_IS_REFERENCED_2") {
-            return res.status(409).json({
-                success: false,
-                message: "Cannot delete this process because it has saved scheduling history."
-            });
-        }
 
         res.status(500).json({
             success: false,
@@ -302,6 +289,7 @@ const deleteProcess = async (req, res) => {
 };
 
 
+// Export controller functions
 module.exports = {
     createProcess,
     getProcessesBySet,
