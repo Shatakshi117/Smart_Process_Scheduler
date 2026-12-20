@@ -85,7 +85,8 @@ CREATE TABLE scheduling_runs (
 CREATE TABLE scheduling_results (
     result_id INT NOT NULL AUTO_INCREMENT,
     run_id INT NOT NULL,
-    process_id INT NOT NULL,
+    process_id INT NULL,
+    process_name VARCHAR(50) NOT NULL,
     completion_time INT NOT NULL,
     turnaround_time INT NOT NULL,
     waiting_time INT NOT NULL,
@@ -102,7 +103,7 @@ CREATE TABLE scheduling_results (
     CONSTRAINT fk_results_process
         FOREIGN KEY (process_id)
         REFERENCES processes(process_id)
-        ON DELETE RESTRICT,
+        ON DELETE SET NULL,
 
     CONSTRAINT chk_completion_time
         CHECK (completion_time >= 0),

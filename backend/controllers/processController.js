@@ -281,7 +281,14 @@ const deleteProcess = async (req, res) => {
     } catch (error) {
         console.error("Delete process error:", error.message);
 
-        res.status(500).json({
+        if (error.code === "ER_ROW_IS_REFERENCED_2") {
+            return res.status(409).json({
+                success: false,
+                message: "Deletion is still blocked by a foreign key restriction. Check the fk_results_process constraint."
+            });
+        }
+
+        return res.status(500).json({
             success: false,
             message: "Failed to delete process."
         });
